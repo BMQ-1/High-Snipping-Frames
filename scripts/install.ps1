@@ -29,10 +29,24 @@ Start-Sleep -Milliseconds 300
 New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
 
-# Remove any legacy IFEO registry entries from older v1.0 installs
+# Remove any legacy IFEO registry entries and leftover v1.0 files from older installs
 $ifeoPath = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SnippingTool.exe"
 if (Test-Path $ifeoPath) {
     Remove-Item -Path $ifeoPath -Recurse -Force -ErrorAction SilentlyContinue
+}
+$legacyFiles = @(
+    "SnippingTool144FPS.dll",
+    "SnippingTool144FPS.ini",
+    "SnippingTool144FPSWatch.exe",
+    "SnippingToolFPSConfig.exe",
+    "SnippingToolLoader.exe",
+    "SnippingToolLoader.exe.bak"
+)
+foreach ($lf in $legacyFiles) {
+    $lfPath = Join-Path $InstallDir $lf
+    if (Test-Path $lfPath) {
+        Remove-Item -Path $lfPath -Force -ErrorAction SilentlyContinue
+    }
 }
 
 # Copy binaries

@@ -608,7 +608,7 @@ static void ApplySnippingToolPatches() {
 
     UINT32 mask = 0;
 
-    // Patch 1: OnFrameArrived 10ms micro-jitter frame dropper (7d 0e -> eb 0e)
+    // Patch 1: OnFrameArrived 10ms micro-jitter frame dropper (7d 0e -> eb 0e, or 0f 8c rel32 -> 6x nop)
     if (g_BypassThrottle) {
         const BYTE p1[] = { 0x10, 0x27, 0x00, 0x00, 0x48, 0x3B, 0xC1, 0x7D, 0x0E };
         BYTE* m1 = FindPattern(textBase, textSize, p1, sizeof(p1));
@@ -620,6 +620,19 @@ static void ApplySnippingToolPatches() {
                 VirtualProtect(pJge, 2, oldProt, &oldProt);
                 FlushInstructionCache(GetCurrentProcess(), pJge, 2);
                 mask |= 0x01;
+            }
+        } else {
+            const BYTE p1b[] = { 0x10, 0x27, 0x00, 0x00, 0x48, 0x3B, 0xC1, 0x0F, 0x8C };
+            BYTE* m1b = FindPattern(textBase, textSize, p1b, sizeof(p1b));
+            if (m1b) {
+                BYTE* pJl = m1b + 7;
+                DWORD oldProt = 0;
+                if (VirtualProtect(pJl, 6, PAGE_EXECUTE_READWRITE, &oldProt)) {
+                    memset(pJl, 0x90, 6);
+                    VirtualProtect(pJl, 6, oldProt, &oldProt);
+                    FlushInstructionCache(GetCurrentProcess(), pJl, 6);
+                    mask |= 0x01;
+                }
             }
         }
     }
@@ -675,7 +688,7 @@ static void ApplySnippingToolPatches() {
         BYTE* callSite = NULL;
         if (mQpc) {
             SIZE_T avail = (SIZE_T)((textBase + textSize) - mQpc);
-            callSite = FindPattern(mQpc, avail < 120 ? avail : 120, pCall, sizeof(pCall));
+            callSite = FindPattern(mQpc, avail < 320 ? avail : 320, pCall, sizeof(pCall));
         }
         if (callSite) {
             DWORD oldProt = 0;
@@ -696,8 +709,14 @@ static void ApplySnippingToolPatches() {
 
     // Patch 5: Scale OnFrameArrived queue headroom & remove 80/100 mid-queue 50%/90% frame slicer
     if (g_PreventDrops) {
-        const BYTE pQueue[] = { 0x48, 0x81, 0xFF, 0x96, 0x00, 0x00, 0x00, 0x0F, 0x82 };
+        const BYTE pQueue[]      = { 0x48, 0x81, 0xFF, 0x96, 0x00, 0x00, 0x00, 0x0F, 0x82 };
+        const BYTE pQueueShort[] = { 0x48, 0x81, 0xFF, 0x96, 0x00, 0x00, 0x00, 0x72 };
         BYTE* mQueue = FindPattern(textBase, textSize, pQueue, sizeof(pQueue));
+        SIZE_T queuePatLen = sizeof(pQueue);
+        if (!mQueue) {
+            mQueue = FindPattern(textBase, textSize, pQueueShort, sizeof(pQueueShort));
+            queuePatLen = sizeof(pQueueShort);
+        }
         if (mQueue) {
             g_pQueueLimitImm = mQueue + 3;
             PatchImm32(g_pQueueLimitImm, ComputeQueueLimitFrames(g_TargetFPS));
@@ -705,9 +724,11 @@ static void ApplySnippingToolPatches() {
 
             SIZE_T avail = (SIZE_T)((textBase + textSize) - mQueue);
             SIZE_T win = avail < 800 ? avail : 800;
-            const BYTE pCmp100[] = { 0x48, 0x83, 0xFF, 0x64, 0x72 };
-            const BYTE pCmp80[]  = { 0x48, 0x83, 0xFF, 0x50, 0x72 };
-            BYTE* m100 = FindPattern(mQueue + 9, win > 9 ? win - 9 : 0, pCmp100, sizeof(pCmp100));
+            const BYTE pCmp100[]     = { 0x48, 0x83, 0xFF, 0x64, 0x72 };
+            const BYTE pCmp100Near[] = { 0x48, 0x83, 0xFF, 0x64, 0x0F, 0x82 };
+            const BYTE pCmp80[]      = { 0x48, 0x83, 0xFF, 0x50, 0x72 };
+            BYTE* m100 = FindPattern(mQueue + queuePatLen, win > queuePatLen ? win - queuePatLen : 0,
+                                     pCmp100, sizeof(pCmp100));
             if (m100) {
                 BYTE* m80 = FindPattern(m100 + 5, 64, pCmp80, sizeof(pCmp80));
                 if (m80) {
@@ -728,6 +749,31 @@ static void ApplySnippingToolPatches() {
                         }
                     }
                 }
+            } else {
+                BYTE* m100Near = FindPattern(mQueue + queuePatLen, win > queuePatLen ? win - queuePatLen : 0,
+                                             pCmp100Near, sizeof(pCmp100Near));
+                if (m100Near && m100Near + 10 <= textBase + textSize) {
+                    int32_t rel32 = 0;
+                    memcpy(&rel32, m100Near + 6, sizeof(rel32));
+                    BYTE* m80 = m100Near + 10 + rel32;
+                    if (m80 >= textBase && m80 + 6 <= textBase + textSize &&
+                        memcmp(m80, pCmp80, sizeof(pCmp80)) == 0) {
+                        BYTE* enqueueTarget = m80 + 6 + (int8_t)m80[5];
+                        ptrdiff_t jmpDisp = enqueueTarget - (m100Near + 5);
+                        if (jmpDisp >= INT32_MIN && jmpDisp <= INT32_MAX) {
+                            DWORD oldProt = 0;
+                            if (VirtualProtect(m100Near, 10, PAGE_EXECUTE_READWRITE, &oldProt)) {
+                                int32_t disp32 = (int32_t)jmpDisp;
+                                m100Near[0] = 0xE9;
+                                memcpy(&m100Near[1], &disp32, sizeof(disp32));
+                                memset(&m100Near[5], 0x90, 5);
+                                VirtualProtect(m100Near, 10, oldProt, &oldProt);
+                                FlushInstructionCache(GetCurrentProcess(), m100Near, 10);
+                                mask |= 0x20;
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -743,7 +789,8 @@ static void ApplySnippingToolPatches() {
 
     // Patch 7: Upgrade H.264 High Profile + BT.709 color tags (Output Profile & Input Stream Descriptor)
     if (g_OptimizeColor) {
-        const BYTE pPutBitrate[] = { 0x48, 0x8B, 0x03, 0x41, 0x8B, 0xD6, 0x48, 0x8B, 0xCB, 0x48, 0x8B, 0x40, 0x30, 0xFF, 0x15 };
+        const BYTE pPutBitrate[]    = { 0x48, 0x8B, 0x03, 0x41, 0x8B, 0xD6, 0x48, 0x8B, 0xCB, 0x48, 0x8B, 0x40, 0x30, 0xFF, 0x15 };
+        const BYTE pPutBitrateEdi[] = { 0x48, 0x8B, 0x03, 0x8B, 0xD7, 0x48, 0x8B, 0xCB, 0x48, 0x8B, 0x40, 0x30, 0xFF, 0x15 };
         BYTE* mBitrate = FindPattern(textBase, textSize, pPutBitrate, sizeof(pPutBitrate));
         if (mBitrate) {
             DWORD oldProt = 0;
@@ -758,6 +805,23 @@ static void ApplySnippingToolPatches() {
                 VirtualProtect(mBitrate, 19, oldProt, &oldProt);
                 FlushInstructionCache(GetCurrentProcess(), mBitrate, 19);
                 mask |= 0x80;
+            }
+        } else {
+            mBitrate = FindPattern(textBase, textSize, pPutBitrateEdi, sizeof(pPutBitrateEdi));
+            if (mBitrate) {
+                DWORD oldProt = 0;
+                if (VirtualProtect(mBitrate, 18, PAGE_EXECUTE_READWRITE, &oldProt)) {
+                    ULONG_PTR target = (ULONG_PTR)ConfigureVideoEncodingHook;
+                    BYTE patch18[18] = { 0x48, 0x89, 0xD9, 0x89, 0xFA, 0x48, 0xB8 };
+                    memcpy(&patch18[7], &target, sizeof(ULONG_PTR));
+                    patch18[15] = 0xFF;
+                    patch18[16] = 0xD0;
+                    patch18[17] = 0x90;
+                    memcpy(mBitrate, patch18, 18);
+                    VirtualProtect(mBitrate, 18, oldProt, &oldProt);
+                    FlushInstructionCache(GetCurrentProcess(), mBitrate, 18);
+                    mask |= 0x80;
+                }
             }
         }
 

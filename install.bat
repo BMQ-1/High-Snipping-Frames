@@ -23,7 +23,7 @@ if %errorlevel% equ 0 (
     echo =======================================================
     echo  [SUCCESS] High Snipping Frames v2.0 is active!
     echo  - Controls: Left-click the tray icon near your clock.
-    echo  - Recording: Open Snipping Tool (or press Ctrl+Alt+R)
+    echo  - Recording: Open Snipping Tool (or press Ctrl+Alt+R^)
     echo    and record at 60 / 120 / 144+ FPS natively!
     echo =======================================================
 ) else (
