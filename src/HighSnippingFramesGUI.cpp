@@ -164,7 +164,7 @@ static int              g_backW             = 0;
 static int              g_backH             = 0;
 
 // Forward declarations
-static void CheckPidForSnippingTool(DWORD pid);
+static BOOL CheckPidForSnippingTool(DWORD pid, BOOL fromWindowEvent);
 static void ScanProcessesOnce(BOOL checkAll);
 static void UpdateTrayTooltip();
 static void RefreshStatusFromFile();
@@ -252,13 +252,15 @@ static void InitPaths() {
     WCHAR localIni[MAX_PATH] = L"";
     _snwprintf(localIni, MAX_PATH, L"%lsSnippingToolHighFPS.ini", g_exeDir);
 
-    // Check whether local INI is writable
+    // Check whether local INI is writable (only in Portable Mode to avoid stray files in Program Files)
     BOOL localWritable = FALSE;
-    HANDLE hTest = CreateFileW(localIni, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                               NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (hTest != INVALID_HANDLE_VALUE) {
-        CloseHandle(hTest);
-        localWritable = TRUE;
+    if (g_isPortable) {
+        HANDLE hTest = CreateFileW(localIni, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                   NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (hTest != INVALID_HANDLE_VALUE) {
+            CloseHandle(hTest);
+            localWritable = TRUE;
+        }
     }
 
     if (g_isPortable && localWritable) {
@@ -434,28 +436,62 @@ static void PruneExitedAttached() {
     g_attachedCount = writeIdx;
 }
 
-static BOOL IsModuleLoadedInProcess(HANDLE hProc, const WCHAR* targetBaseName) {
+enum ModuleCheckResult {
+    MOD_NOT_READY = 0,
+    MOD_NOT_LOADED,
+    MOD_LOADED
+};
+
+static ModuleCheckResult CheckProcessModuleState(HANDLE hProc, const WCHAR* targetBaseName) {
     HMODULE mods[512];
     DWORD cbNeeded = 0;
     if (!EnumProcessModules(hProc, mods, sizeof(mods), &cbNeeded)) {
-        return FALSE;
+        return MOD_NOT_READY;
     }
     DWORD count = cbNeeded / sizeof(HMODULE);
+    if (count < 4) {
+        return MOD_NOT_READY;
+    }
     if (count > 512) count = 512;
+
+    BOOL hasKernel32 = FALSE;
+    BOOL hasUser32   = FALSE;
     for (DWORD i = 0; i < count; i++) {
         WCHAR modName[MAX_PATH] = L"";
         if (GetModuleBaseNameW(hProc, mods[i], modName, MAX_PATH)) {
             if (_wcsicmp(modName, targetBaseName) == 0) {
-                return TRUE;
+                return MOD_LOADED;
             }
+            if (_wcsicmp(modName, L"kernel32.dll") == 0) hasKernel32 = TRUE;
+            else if (_wcsicmp(modName, L"user32.dll") == 0) hasUser32 = TRUE;
         }
     }
-    return FALSE;
+    if (!hasKernel32 || !hasUser32) {
+        return MOD_NOT_READY;
+    }
+    return MOD_NOT_LOADED;
 }
 
-static void AttachToSnippingTool(DWORD pid) {
-    if (IsProcessAttached(pid)) return;
-    if (GetFileAttributesW(g_dllPath) == INVALID_FILE_ATTRIBUTES) return;
+static BOOL IsProcessOldEnough(HANDLE hProc, ULONGLONG minAgeMs) {
+    FILETIME ftCreate = {}, ftExit = {}, ftKernel = {}, ftUser = {}, ftNow = {};
+    if (!GetProcessTimes(hProc, &ftCreate, &ftExit, &ftKernel, &ftUser)) {
+        return FALSE;
+    }
+    GetSystemTimeAsFileTime(&ftNow);
+
+    ULARGE_INTEGER uCreate, uNow;
+    uCreate.LowPart  = ftCreate.dwLowDateTime;
+    uCreate.HighPart = ftCreate.dwHighDateTime;
+    uNow.LowPart     = ftNow.dwLowDateTime;
+    uNow.HighPart    = ftNow.dwHighDateTime;
+
+    if (uNow.QuadPart < uCreate.QuadPart) return FALSE;
+    return ((uNow.QuadPart - uCreate.QuadPart) / 10000ULL) >= minAgeMs;
+}
+
+static BOOL AttachToSnippingTool(DWORD pid, BOOL fromWindowEvent) {
+    if (IsProcessAttached(pid)) return TRUE;
+    if (GetFileAttributesW(g_dllPath) == INVALID_FILE_ATTRIBUTES) return TRUE;
 
     EnsureAppContainerReadableOnce();
 
@@ -463,12 +499,25 @@ static void AttachToSnippingTool(DWORD pid) {
     DWORD access = PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
                    PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ | SYNCHRONIZE;
     HANDLE hProc = OpenProcess(access, FALSE, pid);
-    if (!hProc) return;
+    if (!hProc) return TRUE;
 
-    if (!IsModuleLoadedInProcess(hProc, L"SnippingToolHighFPS.dll")) {
+    // Wait for AppModel-Runtime to finish launching Desktop AppX container before injecting
+    if (!fromWindowEvent && !IsProcessOldEnough(hProc, 500)) {
+        CloseHandle(hProc);
+        return FALSE;
+    }
+
+    ModuleCheckResult modState = CheckProcessModuleState(hProc, L"SnippingToolHighFPS.dll");
+    if (modState == MOD_NOT_READY) {
+        CloseHandle(hProc);
+        return FALSE;
+    }
+
+    if (modState == MOD_NOT_LOADED) {
         SIZE_T pathBytes = (wcslen(g_dllPath) + 1) * sizeof(WCHAR);
         void* remoteMem = VirtualAllocEx(hProc, NULL, pathBytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
         if (remoteMem) {
+            BOOL canFree = TRUE;
             if (WriteProcessMemory(hProc, remoteMem, g_dllPath, pathBytes, NULL)) {
                 HMODULE hK32 = GetModuleHandleW(L"kernel32.dll");
                 FARPROC pLoadLib = hK32 ? GetProcAddress(hK32, "LoadLibraryW") : NULL;
@@ -477,12 +526,14 @@ static void AttachToSnippingTool(DWORD pid) {
                                                         (LPTHREAD_START_ROUTINE)(void*)pLoadLib,
                                                         remoteMem, 0, NULL);
                     if (hThread) {
-                        WaitForSingleObject(hThread, 2500);
+                        canFree = (WaitForSingleObject(hThread, 2500) == WAIT_OBJECT_0);
                         CloseHandle(hThread);
                     }
                 }
             }
-            VirtualFreeEx(hProc, remoteMem, 0, MEM_RELEASE);
+            if (canFree) {
+                VirtualFreeEx(hProc, remoteMem, 0, MEM_RELEASE);
+            }
         }
     }
 
@@ -500,6 +551,7 @@ static void AttachToSnippingTool(DWORD pid) {
     if (g_hWnd && IsWindowVisible(g_hWnd)) {
         InvalidateRect(g_hWnd, NULL, FALSE);
     }
+    return TRUE;
 }
 
 static BOOL IsKnownPid(DWORD pid) {
@@ -509,11 +561,11 @@ static BOOL IsKnownPid(DWORD pid) {
     return FALSE;
 }
 
-static void CheckPidForSnippingTool(DWORD pid) {
-    if (pid == 0 || pid == GetCurrentProcessId() || IsProcessAttached(pid)) return;
+static BOOL CheckPidForSnippingTool(DWORD pid, BOOL fromWindowEvent) {
+    if (pid == 0 || pid == GetCurrentProcessId() || IsProcessAttached(pid)) return TRUE;
 
     HANDLE hQuery = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!hQuery) return;
+    if (!hQuery) return TRUE;
 
     WCHAR exePath[MAX_PATH] = L"";
     DWORD size = MAX_PATH;
@@ -528,8 +580,9 @@ static void CheckPidForSnippingTool(DWORD pid) {
     CloseHandle(hQuery);
 
     if (match) {
-        AttachToSnippingTool(pid);
+        return AttachToSnippingTool(pid, fromWindowEvent);
     }
+    return TRUE;
 }
 
 // Sparse PID-diff backup scan (only inspects brand-new PIDs, catching headless SnippingTool.exe)
@@ -546,18 +599,33 @@ static void ScanProcessesOnce(BOOL checkAll) {
     int count = (int)(cbNeeded / sizeof(DWORD));
     if (count > MAX_SEEN_PIDS) count = MAX_SEEN_PIDS;
 
+    DWORD deferred[16];
+    int deferredCount = 0;
+
     for (int i = 0; i < count; i++) {
         DWORD pid = pids[i];
         if (pid == 0) continue;
         if (checkAll || !IsKnownPid(pid)) {
-            CheckPidForSnippingTool(pid);
+            if (!CheckPidForSnippingTool(pid, FALSE) && deferredCount < 16) {
+                deferred[deferredCount++] = pid;
+            }
         }
     }
 
-    // Refresh known PID snapshot (immune to Windows PID reuse after process exit)
-    g_knownPidCount = count;
+    // Refresh known PID snapshot (skip deferred PIDs so they are retried once initialized)
+    g_knownPidCount = 0;
     for (int i = 0; i < count; i++) {
-        g_knownPids[i] = pids[i];
+        DWORD pid = pids[i];
+        BOOL isDeferred = FALSE;
+        for (int j = 0; j < deferredCount; j++) {
+            if (deferred[j] == pid) {
+                isDeferred = TRUE;
+                break;
+            }
+        }
+        if (!isDeferred) {
+            g_knownPids[g_knownPidCount++] = pid;
+        }
     }
 
     RefreshStatusFromFile();
@@ -607,10 +675,10 @@ static void CALLBACK WinEventProc(HWINEVENTHOOK, DWORD, HWND hwnd, LONG idObject
     GetWindowThreadProcessId(hwnd, &pid);
     if (pid == 0 || IsKnownPid(pid) || IsProcessAttached(pid)) return;
 
-    if (g_knownPidCount < MAX_SEEN_PIDS) {
+    BOOL handled = CheckPidForSnippingTool(pid, TRUE);
+    if (handled && g_knownPidCount < MAX_SEEN_PIDS) {
         g_knownPids[g_knownPidCount++] = pid;
     }
-    CheckPidForSnippingTool(pid);
 }
 
 static int EffectiveFPS() {
