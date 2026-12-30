@@ -6,11 +6,11 @@
 
 <p align="center">
   <strong>Featherweight 60, 90, 120, 144, 165, and 240 FPS Screen Recording for Windows Snipping Tool</strong><br />
-  <sub>v2.0 Overhaul — Event-Driven, Zero Notification Spam, Pure Win32 GDI</sub>
+  <sub>v2.1 — Event-Driven, Zero Notification Spam, Pure Win32 GDI</sub>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-2.0-10B981?style=for-the-badge" alt="Version 2.0" />
+  <img src="https://img.shields.io/badge/Version-2.1-10B981?style=for-the-badge" alt="Version 2.1" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 11" />
   <img src="https://img.shields.io/badge/Recording-60%20%7C%20120%20%7C%20144%20%7C%20240%20FPS-38BDF8?style=for-the-badge" alt="High FPS" />
   <img src="https://img.shields.io/badge/Idle%20CPU-~0.0%25-10B981?style=for-the-badge" alt="Zero Idle CPU" />
@@ -24,7 +24,12 @@
 
 Windows Snipping Tool (`Microsoft.ScreenSketch`) natively caps video recordings to **30 FPS**. On 120 Hz, 144 Hz, or 240 Hz displays, recordings look choppy compared to what is on screen.
 
-**High Snipping Frames v2.0** unlocks smooth **60, 90, 120, 144, 165, and 240 FPS** recording directly inside the stock Windows Snipping Tool using lightweight, in-memory timing unlocks—without modifying any system files inside `WindowsApps`.
+**High Snipping Frames v2.1** unlocks smooth **60, 90, 120, 144, 165, and 240 FPS** recording directly inside the stock Windows Snipping Tool using lightweight, in-memory timing unlocks—without modifying any system files inside `WindowsApps`.
+
+### What's New in v2.1
+- **Fixed AppX Launch Race (`0x8007012B`):** Deferred background injection until `SnippingTool.exe` is at least 500 ms old and core modules (`kernel32.dll`, `user32.dll`) are loaded, preventing the spurious *"no app associated"* dialog on `ms-screenclip://?source=HotKey`.
+- **Remote Thread Timeout Safety:** Skips `VirtualFreeEx` if `WaitForSingleObject(hThread, 2500)` times out while `LoadLibraryW` is still running.
+- **No Stray `Program Files` INI:** `InitPaths()` only probes the executable directory for write access in Portable Mode.
 
 ### What Changed in v2.0
 - **Event-Driven Detection (~0% Idle CPU):** Replaced continuous 200ms `CreateToolhelp32Snapshot` process/module polling with Win32 `SetWinEventHook` (`EVENT_OBJECT_SHOW` + `EVENT_SYSTEM_FOREGROUND`) and a sparse 3-second `EnumProcesses` PID-diff fallback that only inspects newly spawned PIDs.
@@ -38,7 +43,7 @@ Windows Snipping Tool (`Microsoft.ScreenSketch`) natively caps video recordings 
 
 Windows Snipping Tool restricts video capture frame rate across four layers. High Snipping Frames unlocks all four cleanly in memory:
 
-| Layer | Component | Stock Snipping Tool | High Snipping Frames v2.0 |
+| Layer | Component | Stock Snipping Tool | High Snipping Frames v2.1 |
 |---|---|---|---|
 | **1. Compositor** | `IGraphicsCaptureSession5` | Default capture throttling | Sets `put_MinUpdateInterval` at `StartCapture` with 15% VSync jitter headroom (`85%` of `1 / TargetFPS`). |
 | **2. Frame Dropper & Queue** | `VideoFrameGenerator` | Drops frames `< interval` and slices 50%–90% of frames past `80`/`100` queued frames (`10`-buffer WGC pool) | Bypasses micro-jitter drop, disables mid-queue decimator, scales overflow headroom to `4 × TargetFPS` (`300–900` frames), and expands frame pool to `20` buffers to stop fast-mouse startup cuts. |

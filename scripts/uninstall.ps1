@@ -1,8 +1,8 @@
-# High Snipping Frames v2.0 Uninstaller
+# High Snipping Frames v2.1 Uninstaller
 $ErrorActionPreference = "SilentlyContinue"
 
 Write-Host "=====================================================" -ForegroundColor Cyan
-Write-Host "  High Snipping Frames v2.0 - Uninstaller" -ForegroundColor Cyan
+Write-Host "  High Snipping Frames v2.1 - Uninstaller" -ForegroundColor Cyan
 Write-Host "=====================================================" -ForegroundColor Cyan
 
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())

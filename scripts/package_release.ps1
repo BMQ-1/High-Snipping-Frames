@@ -1,10 +1,10 @@
-﻿# Packages High Snipping Frames v2.0 into dist\High-Snipping-Frames-v2.0.zip
+﻿# Packages High Snipping Frames v2.1 into dist\High-Snipping-Frames-v2.1.zip
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $DistDir  = Join-Path $RepoRoot "dist"
-$StageDir = Join-Path $DistDir "High-Snipping-Frames-v2.0"
-$ZipPath  = Join-Path $DistDir "High-Snipping-Frames-v2.0.zip"
+$StageDir = Join-Path $DistDir "High-Snipping-Frames-v2.1"
+$ZipPath  = Join-Path $DistDir "High-Snipping-Frames-v2.1.zip"
 
 if (Test-Path $StageDir) { Remove-Item $StageDir -Recurse -Force }
 if (Test-Path $ZipPath)  { Remove-Item $ZipPath -Force }
@@ -27,7 +27,7 @@ if (Test-Path (Join-Path $RepoRoot "LICENSE")) {
 }
 
 $quickStart = @"
-High Snipping Frames v2.0 — Quick Start
+High Snipping Frames v2.1 — Quick Start
 =======================================
 
 Option A: Install Permanently (Recommended)

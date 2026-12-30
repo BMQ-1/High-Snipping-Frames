@@ -1,4 +1,4 @@
-# High Snipping Frames v2.0 Installer
+# High Snipping Frames v2.1 Installer
 param([switch]$Elevated)
 
 $ErrorActionPreference = "Stop"
@@ -8,7 +8,7 @@ $InstallDir = Join-Path $env:ProgramFiles "SnippingToolHighFPS"
 $DataDir    = Join-Path $env:ProgramData "SnippingToolHighFPS"
 
 Write-Host "=====================================================" -ForegroundColor Cyan
-Write-Host "  High Snipping Frames v2.0 - Installer" -ForegroundColor Cyan
+Write-Host "  High Snipping Frames v2.1 - Installer" -ForegroundColor Cyan
 Write-Host "=====================================================" -ForegroundColor Cyan
 
 # Self-elevate cleanly if needed
@@ -84,7 +84,7 @@ $GuiExe = Join-Path $InstallDir "HighSnippingFramesGUI.exe"
 Start-Process -FilePath $GuiExe -ArgumentList "--minimized" -WorkingDirectory $InstallDir
 
 Write-Host ""
-Write-Host "[OK] High Snipping Frames v2.0 installed!" -ForegroundColor Green
+Write-Host "[OK] High Snipping Frames v2.1 installed!" -ForegroundColor Green
 Write-Host "  - Location: $InstallDir" -ForegroundColor Gray
 Write-Host "  - Settings: $TargetIni" -ForegroundColor Gray
 Write-Host "  - Running silently in System Tray." -ForegroundColor Gray

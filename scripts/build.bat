@@ -12,7 +12,7 @@ echo [2/4] Compiling resources...
 windres src\resource.rc -O coff -o src\dll_res.res || exit /b 1
 windres src\resource.rc -DBUILD_GUI -O coff -o src\gui_res.res || exit /b 1
 
-echo [3/4] Building SnippingToolHighFPS.dll (v2.0)...
+echo [3/4] Building SnippingToolHighFPS.dll (v2.1)...
 g++ -shared -O2 -Wall -Wextra -fno-exceptions -fno-rtti ^
     src\SnippingToolHighFPS.cpp src\dll_res.res ^
     -o bin\SnippingToolHighFPS.dll ^
@@ -22,7 +22,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [4/4] Building HighSnippingFramesGUI.exe (v2.0)...
+echo [4/4] Building HighSnippingFramesGUI.exe (v2.1)...
 g++ -O2 -Wall -Wextra -fno-exceptions -fno-rtti -mwindows -municode ^
     src\HighSnippingFramesGUI.cpp src\gui_res.res ^
     -o bin\HighSnippingFramesGUI.exe ^
@@ -33,6 +33,6 @@ del /q src\dll_res.res src\gui_res.res 2>nul
 if not "%ERR%"=="0" exit /b %ERR%
 
 echo.
-echo [SUCCESS] Built v2.0 binaries cleanly in bin\
+echo [SUCCESS] Built v2.1 binaries cleanly in bin\
 for %%F in (bin\SnippingToolHighFPS.dll bin\HighSnippingFramesGUI.exe) do echo   %%~nxF : %%~zF bytes
 endlocal

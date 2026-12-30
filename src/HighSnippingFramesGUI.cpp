@@ -803,7 +803,7 @@ static void PaintWindow(HWND hwnd) {
 
     RECT rVer = { w - S(148), S(16), w - S(96), S(36) };
     FillRoundRect(hdc, rVer, S(6), CLR_BLUE_BG, CLR_BLUE_BG);
-    DrawTextRect(hdc, L"v2.0", rVer, g_fontBadge, CLR_ACCENT_HOV, DT_CENTER | DT_VCENTER);
+    DrawTextRect(hdc, L"v2.1", rVer, g_fontBadge, CLR_ACCENT_HOV, DT_CENTER | DT_VCENTER);
 
     // Minimize & Close caption buttons
     g_ctlRects[CTL_MIN]   = { w - S(82), S(12), w - S(50), S(38) };
