@@ -49,6 +49,7 @@
 #define IDM_OPEN_RECORDINGS     1010
 #define IDM_RESCAN              1011
 #define IDM_EXIT                1012
+#define IDM_CHECK_UPDATES       1013
 
 // Clean Dark Palette
 static const COLORREF CLR_BG         = RGB(17, 20, 26);
@@ -712,6 +713,21 @@ static void OpenRecordingsFolder() {
     }
 }
 
+static void CheckForUpdates() {
+    WCHAR batPath[MAX_PATH] = L"";
+    _snwprintf(batPath, MAX_PATH, L"%lsupdate.bat", g_exeDir);
+    if (GetFileAttributesW(batPath) != INVALID_FILE_ATTRIBUTES) {
+        ShellExecuteW(NULL, L"open", batPath, NULL, g_exeDir, SW_SHOWNORMAL);
+        return;
+    }
+    _snwprintf(batPath, MAX_PATH, L"%ls..\\update.bat", g_exeDir);
+    if (GetFileAttributesW(batPath) != INVALID_FILE_ATTRIBUTES) {
+        ShellExecuteW(NULL, L"open", batPath, NULL, NULL, SW_SHOWNORMAL);
+        return;
+    }
+    ShellExecuteW(NULL, L"open", L"https://github.com/BMQ-1/High-Snipping-Frames/releases/latest", NULL, NULL, SW_SHOWNORMAL);
+}
+
 static void ShowControlCenter() {
     if (!g_hWnd) return;
     LoadSettings();
@@ -1027,6 +1043,7 @@ static void ShowTrayMenu(HWND hwnd) {
     AppendMenuW(hMenu, MF_STRING, IDM_LAUNCH_SNIP, L"Launch Snipping Tool");
     AppendMenuW(hMenu, MF_STRING, IDM_OPEN_RECORDINGS, L"Open Recordings Folder");
     AppendMenuW(hMenu, MF_STRING, IDM_RESCAN, L"Rescan Processes");
+    AppendMenuW(hMenu, MF_STRING, IDM_CHECK_UPDATES, L"Check for Updates");
     AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(hMenu, MF_STRING, IDM_EXIT, L"Exit");
 
@@ -1165,6 +1182,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             } else if (id == IDM_RESCAN) {
                 ScanProcessesOnce(TRUE);
                 if (IsWindowVisible(hwnd)) InvalidateRect(hwnd, NULL, FALSE);
+            } else if (id == IDM_CHECK_UPDATES) {
+                CheckForUpdates();
             } else if (id == IDM_EXIT) {
                 DestroyWindow(hwnd);
             }

@@ -16,8 +16,8 @@ $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Write-Host "Requesting Administrator privileges to install to Program Files..." -ForegroundColor Yellow
     $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Elevated"
-    Start-Process -FilePath "powershell.exe" -ArgumentList $argList -Verb RunAs -Wait
-    exit 0
+    $p = Start-Process -FilePath "powershell.exe" -ArgumentList $argList -Verb RunAs -Wait -PassThru
+    exit $p.ExitCode
 }
 
 # Stop running instances cleanly before replacing binaries
@@ -52,6 +52,18 @@ foreach ($lf in $legacyFiles) {
 # Copy binaries
 Copy-Item (Join-Path $BinDir "SnippingToolHighFPS.dll")   (Join-Path $InstallDir "SnippingToolHighFPS.dll")   -Force
 Copy-Item (Join-Path $BinDir "HighSnippingFramesGUI.exe") (Join-Path $InstallDir "HighSnippingFramesGUI.exe") -Force
+
+# Copy 1-click updater scripts so tray "Check for Updates" works in place
+$UpdateBat = Join-Path $RepoRoot "update.bat"
+$UpdatePs1 = Join-Path $PSScriptRoot "update.ps1"
+if (Test-Path $UpdateBat) {
+    Copy-Item $UpdateBat (Join-Path $InstallDir "update.bat") -Force
+}
+if (Test-Path $UpdatePs1) {
+    $InstallScriptsDir = Join-Path $InstallDir "scripts"
+    New-Item -ItemType Directory -Path $InstallScriptsDir -Force | Out-Null
+    Copy-Item $UpdatePs1 (Join-Path $InstallScriptsDir "update.ps1") -Force
+}
 
 $TargetIni = Join-Path $DataDir "SnippingToolHighFPS.ini"
 if (-not (Test-Path $TargetIni)) {

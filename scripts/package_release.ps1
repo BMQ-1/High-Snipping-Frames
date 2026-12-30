@@ -18,9 +18,11 @@ Copy-Item (Join-Path $RepoRoot "bin\SnippingToolHighFPS.ini")   (Join-Path $Stag
 
 Copy-Item (Join-Path $RepoRoot "scripts\install.ps1")   (Join-Path $StageDir "scripts\") -Force
 Copy-Item (Join-Path $RepoRoot "scripts\uninstall.ps1") (Join-Path $StageDir "scripts\") -Force
+Copy-Item (Join-Path $RepoRoot "scripts\update.ps1")    (Join-Path $StageDir "scripts\") -Force
 
 Copy-Item (Join-Path $RepoRoot "install.bat")   $StageDir -Force
 Copy-Item (Join-Path $RepoRoot "uninstall.bat") $StageDir -Force
+Copy-Item (Join-Path $RepoRoot "update.bat")    $StageDir -Force
 Copy-Item (Join-Path $RepoRoot "README.md")     $StageDir -Force
 if (Test-Path (Join-Path $RepoRoot "LICENSE")) {
     Copy-Item (Join-Path $RepoRoot "LICENSE") $StageDir -Force
@@ -40,8 +42,9 @@ Option B: Portable Mode (No Installation)
 
 Controls:
 - Left-click tray icon: Toggle Control Center
-- Right-click tray icon: Target Framerate presets, Launch Snipping Tool, Open Recordings Folder, Rescan Processes, Exit
+- Right-click tray icon: Target Framerate presets, Launch Snipping Tool, Open Recordings Folder, Rescan Processes, Check for Updates, Exit
 - Ctrl + Alt + R: Quick-launch Snipping Tool (configurable in Control Center)
+- Update anytime: Run update.bat (or click "Check for Updates" in the tray menu)
 "@
 Set-Content -Path (Join-Path $StageDir "QUICK_START.txt") -Value $quickStart -Encoding UTF8
 

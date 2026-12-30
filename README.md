@@ -27,6 +27,7 @@ Windows Snipping Tool (`Microsoft.ScreenSketch`) natively caps video recordings 
 **High Snipping Frames v2.1** unlocks smooth **60, 90, 120, 144, 165, and 240 FPS** recording directly inside the stock Windows Snipping Tool using lightweight, in-memory timing unlocks—without modifying any system files inside `WindowsApps`.
 
 ### What's New in v2.1
+- **1-Click Updater:** Added `update.bat` / `scripts/update.ps1` and a **Check for Updates** tray menu option that checks GitHub Releases and updates in place while preserving your `.ini` settings.
 - **Fixed AppX Launch Race (`0x8007012B`):** Deferred background injection until `SnippingTool.exe` is at least 500 ms old and core modules (`kernel32.dll`, `user32.dll`) are loaded, preventing the spurious *"no app associated"* dialog on `ms-screenclip://?source=HotKey`.
 - **Remote Thread Timeout Safety:** Skips `VirtualFreeEx` if `WaitForSingleObject(hThread, 2500)` times out while `LoadLibraryW` is still running.
 - **No Stray `Program Files` INI:** `InitPaths()` only probes the executable directory for write access in Portable Mode.
@@ -111,6 +112,12 @@ build.bat
 ```
 
 Outputs `bin\SnippingToolHighFPS.dll` and `bin\HighSnippingFramesGUI.exe`.
+
+---
+
+## Updating
+
+Right-click the tray icon and choose **Check for Updates**, or double-click **`update.bat`**. It checks GitHub Releases, only requests UAC when a newer version is available, updates in place, and preserves your `.ini` settings.
 
 ---
 
